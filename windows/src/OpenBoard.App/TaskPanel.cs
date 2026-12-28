@@ -54,6 +54,8 @@ public sealed class TaskPanel
     private readonly Border attachmentsCard;
     private readonly FlowPanel outsideLinks = new() { Spacing = 6 };
     private readonly Border outsideLinksCard;
+    private readonly StackPanel sessions = new() { Spacing = 8 };
+    private readonly Border sessionsCard;
     private string? lastAttachmentsKey;
     private int attachmentsGeneration;
     private readonly MarkdownEditor notes;
@@ -227,7 +229,8 @@ public sealed class TaskPanel
             Ui.Columns("*,auto", Ui.BodyStrong("Links"), addLink),
             links);
         outsideLinksCard = Group(Ui.Column(6, Ui.BodyStrong("Linked"), outsideLinks)).Id("panel-outside-links", "Linked outside OpenBoard");
-        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), attachmentsCard, outsideLinksCard, Group(linksGroup), Group(commit), Group(dates));
+        sessionsCard = Group(Ui.Column(6, Ui.BodyStrong("Claude sessions"), sessions)).Id("panel-claude-sessions", "Claude sessions");
+        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), attachmentsCard, outsideLinksCard, sessionsCard, Group(linksGroup), Group(commit), Group(dates));
         details.Padding = new Thickness(0, 10, 0, 16);
         details.VerticalAlignment = VerticalAlignment.Top;
         detailsScroll.Content = details;
@@ -417,6 +420,7 @@ public sealed class TaskPanel
             RenderAgent(task);
             RenderAttachments(task);
             RenderOutsideLinks(task);
+            RenderSessions(task);
             RenderLinks(task);
             var history = HistoryFor(task);
             RenderDates(task, history);
@@ -498,6 +502,26 @@ public sealed class TaskPanel
                 link.Url.Length > 0 ? Ui.Item("Copy Link", () => CopyText(link.Url), "\uE71B", "outside-link-copy-url") : null);
             outsideLinks.Children.Add(chip);
         }
+    }
+
+    /// The Claude Code sessions on this computer that began by naming this item, as the ones Start in
+    /// Claude opens do, the latest first. Only shown: the Claude desktop app has no link that opens one.
+    private void RenderSessions(TaskItem task)
+    {
+        sessions.Children.Clear();
+        var items = Model.ClaudeSessionsFor(task);
+        sessionsCard.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        const int limit = 4;
+        for (var i = 0; i < Math.Min(items.Count, limit); i++)
+        {
+            var session = items[i];
+            var detail = Day.Relative(session.LastActive) + (session.Branch.Length > 0 ? $" · {session.Branch}" : "");
+            sessions.Children.Add(Ui.Columns("auto,*",
+                Ui.Icon("\uE8BD", 13, Ui.TextSecondary).Margin(0, 3, 8, 0).Align(vertical: VerticalAlignment.Top),
+                Ui.Column(1, Ui.Text(session.Title, 13, wrap: true), Ui.Text(detail, 12, null, Ui.TextSecondary, wrap: true)))
+                .Id($"panel-claude-session-{i}", $"{session.Title}, {detail}"));
+        }
+        if (items.Count > limit) sessions.Children.Add(Ui.Text($"+{items.Count - limit} older", 12, null, Ui.TextTertiary));
     }
 
     private static void CopyText(string text)

@@ -22,14 +22,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (129 feature rows; a cell's first
+Counts generated mechanically from the tables below (130 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 104 | 11 | 14 | 129 |
-| Windows | 97 | 21 | 11 | 129 |
-| Linux | 41 | 52 | 36 | 129 |
+| macOS | 104 | 11 | 15 | 130 |
+| Windows | 98 | 21 | 11 | 130 |
+| Linux | 41 | 52 | 37 | 130 |
 
 Headline gaps:
 
@@ -185,6 +185,7 @@ Headline gaps:
 | Agent chip / held-by display | ✅ card, row, panel (blocked highlighted on card/row) | ✅ card, row, panel | ✅ card, row, panel |
 | Release a held task from GUI | ✅ panel, menus, palette, ⌥⌘L | ✅ panel, menus, palette, Ctrl+Alt+L | ✅ panel button and card menu |
 | Start a work item in the Claude desktop app | ❌ | ✅ panel button, menus, palette, Ctrl+Alt+C: opens a new Code session by its `claude://code/new` link in the linked working tree, with the item and the `openboard` command in the prompt (no MCP server); the person confirms the folder and sends the prompt there, and the session claims the item | ❌ |
+| Claude Code sessions of the linked working tree | ❌ | ✅ Overview card and task panel: reads the transcripts Claude Code keeps on this computer (`~/.claude/projects`, read-only, no MCP server) for title, branch, and last activity; a session that began by naming a work item shows on that item and opens it from Overview; a session can't be opened from here (the Claude desktop app has no link for one) | ❌ |
 | Claim a task / set yourself Working or Blocked in GUI | ❌ by design (apps never claim) | ❌ by design | ❌ by design |
 
 ## 9. Settings, appearance, themes & app icon

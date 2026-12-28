@@ -1539,6 +1539,59 @@ public sealed class AppModel : INotifyPropertyChanged
         return ClaudeSession.For(Identifier(task), task.Title, executablePath, repository, isDefaultStore ? null : StorePath);
     }
 
+    private IReadOnlyList<ClaudeSessionInfo> claudeSessions = Array.Empty<ClaudeSessionInfo>();
+    private string? claudeSessionsProjectId;
+
+    /// The open project and its linked Git working tree, for the window to read that tree's Claude
+    /// Code sessions off the UI thread. Null when no project is open or it has no working tree.
+    public (string ProjectId, string Repository)? ClaudeSessionsSource()
+    {
+        if (SelectedProject is not { } project) return null;
+        try { return Store.Repository(project.Id) is { Length: > 0 } repository ? (project.Id, repository) : null; }
+        catch (CoreException) { return null; }
+    }
+
+    /// Takes the sessions the window read for a project (none, with no project). Returns whether the
+    /// board changed. A reading for a project that is no longer open is dropped, and one that comes
+    /// in the middle of a drag or a rename waits for the next, as a reload does.
+    public bool SetClaudeSessions(string? projectId, IReadOnlyList<ClaudeSessionInfo> sessions)
+    {
+        if (projectId is null) sessions = Array.Empty<ClaudeSessionInfo>();
+        else if (projectId != SelectedProject?.Id) return false;
+        if (claudeSessionsProjectId == projectId && claudeSessions.SequenceEqual(sessions)) return false;
+        if (IsDragging || RenamingTaskId is not null || ProjectDraft is not null) return false;
+        var shown = claudeSessions.Count > 0 || sessions.Count > 0;
+        claudeSessionsProjectId = projectId;
+        claudeSessions = sessions;
+        if (shown) Reloaded?.Invoke();
+        return shown;
+    }
+
+    /// The Claude Code sessions kept on this computer for a project's working tree, the latest first.
+    /// Only the open project has them.
+    public IReadOnlyList<ClaudeSessionInfo> ClaudeSessionsIn(Project project) =>
+        project.Id == claudeSessionsProjectId && project.Id == SelectedProject?.Id
+            ? claudeSessions : Array.Empty<ClaudeSessionInfo>();
+
+    /// The sessions that began by naming a work item, as the ones Start in Claude opens do.
+    public IReadOnlyList<ClaudeSessionInfo> ClaudeSessionsFor(TaskItem task)
+    {
+        if (ProjectOf(task) is not { } project) return Array.Empty<ClaudeSessionInfo>();
+        return ClaudeSessionsIn(project)
+            .Where(session => ClaudeSessionReader.Named(session.Prompt, project.Key).Contains(task.Number)).ToList();
+    }
+
+    /// The first work item of the open project that a session's first prompt names, if it is on the board.
+    public TaskItem? TaskNamedBy(ClaudeSessionInfo session)
+    {
+        if (SelectedProject is not { } project) return null;
+        foreach (var number in ClaudeSessionReader.Named(session.Prompt, project.Key))
+        {
+            if (Tasks.FirstOrDefault(task => task.ProjectId == project.Id && task.Number == number) is { } task) return task;
+        }
+        return null;
+    }
+
     public void RestoreTask(TaskItem task)
     {
         Attempt(() => Store.RestoreTask(task.Id));

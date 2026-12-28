@@ -770,7 +770,8 @@ public sealed class ProjectView
 
         var work = Ui.Column(24,
             Ui.Card(attention, 20, 12).Id("overview-due-soon", "Due dates"),
-            Ui.Card(recent, 20, 12).Id("overview-recently-done", "Recently completed"));
+            Ui.Card(recent, 20, 12).Id("overview-recently-done", "Recently completed"),
+            ClaudeSummary(project));
         var summary = Ui.Column(16,
             ProgressSummary(tasks),
             ModuleSummary(),
@@ -854,6 +855,39 @@ public sealed class ProjectView
         if (tasks.Count > limit)
             rows.Children.Add(Ui.Caption($"+{tasks.Count - limit} more on the board", Ui.TextSecondary).Margin(8, 5, 0, 0));
         return rows;
+    }
+
+    /// The Claude Code sessions kept on this computer for the project's working tree, the latest
+    /// first. One that began by naming a work item opens that item; the others are only shown, since
+    /// the Claude desktop app has no link that opens a session.
+    private FrameworkElement? ClaudeSummary(Project project)
+    {
+        var sessions = Model.ClaudeSessionsIn(project);
+        if (sessions.Count == 0) return null;
+        const int limit = 5;
+        var rows = new StackPanel { Spacing = 2 };
+        for (var i = 0; i < Math.Min(sessions.Count, limit); i++)
+        {
+            var session = sessions[i];
+            var task = Model.TaskNamedBy(session);
+            var identifier = task is null ? null : Model.Identifier(task);
+            var detail = string.Join(" · ", new[] { identifier, session.Branch }.Where(part => !string.IsNullOrEmpty(part)));
+            var when = Day.Relative(session.LastActive);
+            var content = Ui.Columns("auto,*,auto",
+                Ui.Icon("\uE8BD", 15, Ui.TextSecondary).Margin(0, 0, 10, 0),
+                Ui.Column(2, Ui.Text(session.Title, 14, FontWeights.Medium, wrap: true),
+                    detail.Length > 0 ? Ui.Caption(detail, Ui.TextSecondary) : null),
+                Ui.Caption(when, Ui.TextSecondary).Margin(10, 0, 0, 0));
+            var id = $"overview-claude-session-{i}";
+            var name = $"{session.Title}, {when}";
+            rows.Children.Add(task is null
+                ? new Border { Child = content, Padding = new Thickness(8, 7, 8, 7) }.Id(id, name)
+                : OverviewLink(content, id, name, () => Model.Open(task)).Tip($"Open {identifier}"));
+        }
+        if (sessions.Count > limit)
+            rows.Children.Add(Ui.Caption($"+{sessions.Count - limit} older", Ui.TextSecondary).Margin(8, 5, 0, 0));
+        return Ui.Card(Ui.Column(10, Ui.Subtitle("Claude sessions"), rows), 20, 12)
+            .Id("overview-claude-sessions", "Claude sessions");
     }
 
     private FrameworkElement? ModuleSummary()

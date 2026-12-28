@@ -113,6 +113,11 @@ public sealed class MainWindow : Window
     private readonly ResizeGrip sidebarGrip = new();
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer backups = new() { Interval = TimeSpan.FromHours(1) };
+    private const int ClaudeSessionSeconds = 5;
+    private readonly ClaudeSessionReader? claudeSessions;
+    private string? claudeProjectId;
+    private int claudeTicks;
+    private bool readingClaudeSessions;
     private bool renderQueued;
     private bool isPeeking;
     private bool pointerOverSidebar;
@@ -135,6 +140,10 @@ public sealed class MainWindow : Window
     {
         Model = model;
         Launch = launch;
+        // A test run reads nobody's real sessions: only the ones under the folder APP_CLAUDE_DIR names.
+        claudeSessions = !launch.IsTest ? new ClaudeSessionReader()
+            : Environment.GetEnvironmentVariable("APP_CLAUDE_DIR") is { Length: > 0 } folder
+                ? new ClaudeSessionReader(Path.Combine(folder, "projects")) : null;
         preferredInspectorWidth = Settings.Double(SettingKey.InspectorWidth);
         Title = "OpenBoard";
         ExtendsContentIntoTitleBar = true;
@@ -175,7 +184,11 @@ public sealed class MainWindow : Window
             UpdateChromeTheme();
             RenderNow();
         };
-        poll.Tick += (_, _) => model.PollOutsideChanges();
+        poll.Tick += (_, _) =>
+        {
+            model.PollOutsideChanges();
+            KeepClaudeSessions();
+        };
         poll.Start();
         void RunBackup() => _ = Backups.RunIfDueAsync(model.StorePath, Settings,
             message => DispatcherQueue.TryEnqueue(() => model.ErrorMessage = message));
@@ -980,6 +993,42 @@ public sealed class MainWindow : Window
         if (await Launcher.LaunchUriAsync(new Uri(link))) return;
         await ShowAlert("Claude didn't open",
             "Starting a work item in Claude needs the Claude desktop app. Install it, sign in, and try again.");
+    }
+
+    /// Keeps the open project's Claude Code sessions current: read when another project opens, then
+    /// every few seconds, off the UI thread, since a transcript is a large file on a disk. The reader
+    /// reads what changed, and the model draws again only when the list did.
+    private void KeepClaudeSessions()
+    {
+        if (claudeSessions is not { } reader || readingClaudeSessions || IsClosing) return;
+        var projectId = Model.SelectedProject?.Id;
+        if (projectId == claudeProjectId && ++claudeTicks < ClaudeSessionSeconds) return;
+        claudeTicks = 0;
+        claudeProjectId = projectId;
+        if (Model.ClaudeSessionsSource() is not { } source)
+        {
+            Model.SetClaudeSessions(null, Array.Empty<ClaudeSessionInfo>());
+            return;
+        }
+        readingClaudeSessions = true;
+        _ = Read();
+
+        async Task Read()
+        {
+            try
+            {
+                var sessions = await Task.Run(() => reader.For(source.Repository));
+                if (!IsClosing) Model.SetClaudeSessions(source.ProjectId, sessions);
+            }
+            catch (Exception)
+            {
+                // Another app's files, in a format it may change: the board goes on without them.
+            }
+            finally
+            {
+                readingClaudeSessions = false;
+            }
+        }
     }
 
     private async Task ShowAlert(string title, string message)

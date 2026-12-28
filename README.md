@@ -123,6 +123,13 @@ a new Code session for it in the Claude desktop app, in the project's linked Git
 session reads, claims, and finishes the item with `bin\openboard.exe`, so it needs no MCP server and
 no command-line sign-in. Confirm the folder and send the prompt there.
 
+A project linked to a Git working tree also shows the Claude Code sessions kept on this computer for
+that folder: the latest ones on its Overview, and on a work item the sessions that began by naming
+it, each with its title, branch, and when it was last active. The app reads the transcripts Claude
+Code writes under `~/.claude/projects` (the start and the end of each file) and changes nothing
+there. That format is Claude Code's own and may change; when it does, the lists go empty until the
+app catches up. A session can't be opened from here: the Claude desktop app has no link for one.
+
 ### WSL
 
 From WSL, run the Windows `bin\openboard.exe` directly through WSL interop rather than installing
